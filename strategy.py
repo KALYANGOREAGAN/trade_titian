@@ -95,7 +95,8 @@ def active_fvgs(df, a, direction, max_age, min_atr):
         if top - bottom < min_atr * a.iloc[i]:
             continue
         later = cl[i + 1:]
-        if len(later) and ((later >= bottom) & (later <= top)).any():
+        if len(later) and ((direction == 1 and later.min() <= top) or
+                           (direction == -1 and later.max() >= bottom)):
             continue
         out.append(dict(kind="FVG", bottom=bottom, top=top, i=i))
     return out
@@ -120,7 +121,8 @@ def order_blocks(df, events, direction, max_age):
         c = cands[0]
         bottom, top = lo[c], hi[c]
         later = cl[b + 1:]
-        if len(later) and ((later >= bottom) & (later <= top)).any():
+        if len(later) and ((direction == 1 and later.min() <= top) or
+                           (direction == -1 and later.max() >= bottom)):
             continue
         out.append(dict(kind="OB", bottom=bottom, top=top, i=c, event=ev["type"]))
     return out
@@ -134,15 +136,19 @@ def price_at_zone(price, z, direction, atr_now, prox):
 
 def pip_info(symbol):
     """(pip size, price decimals) for standard forex symbols like EUR/USD."""
-    if symbol.split("/")[1] == "JPY":
+    parts = symbol.split("/")
+    quote = parts[1] if len(parts) > 1 else symbol[-3:]
+    if quote == "JPY":
         return 0.01, 3
     return 0.0001, 5
 
 
 # ============================== ANALYSIS ============================ #
-def analyze(symbol, bdf, sdf, price, cfg):
+def analyze(symbol, bdf, sdf, price, cfg, diagnostics=None):
     d = htf_bias(bdf, cfg.swing_bias, cfg.ema_period, cfg.trend_max_age)
     if d == 0:
+        if diagnostics is not None:
+            diagnostics["reason"] = "no D1 bias (structure flat or stale)"
         return None
 
     n = len(sdf)
@@ -159,6 +165,8 @@ def analyze(symbol, bdf, sdf, price, cfg):
         active_fvgs(sdf, a, d, cfg.zone_max_age, cfg.fvg_min_atr)
     near = [z for z in zones if price_at_zone(price, z, d, atr_now, cfg.prox_atr)]
     if not near:
+        if diagnostics is not None:
+            diagnostics["reason"] = "price not near any unmitigated zone"
         return None
     near.sort(key=lambda z: (z["kind"] != "OB", -z["i"]))
     zone = near[0]
@@ -182,6 +190,8 @@ def analyze(symbol, bdf, sdf, price, cfg):
         score += 1
         reasons.append("In %s of the %d-bar range" % ("discount" if d == 1 else "premium", cfg.pd_lookback))
     if score < cfg.min_score:
+        if diagnostics is not None:
+            diagnostics["reason"] = "score %d < min_score %d" % (score, cfg.min_score)
         return None
 
     mid = (zone["top"] + zone["bottom"]) / 2
@@ -193,6 +203,8 @@ def analyze(symbol, bdf, sdf, price, cfg):
         sl_p = max(zone["top"], sweep["extreme"] if sweep else zone["top"]) + buf
     risk = abs(entry - sl_p)
     if risk <= 0:
+        if diagnostics is not None:
+            diagnostics["reason"] = "zero risk"
         return None
 
     _, _, bsh, bsl = market_structure(bdf, cfg.swing_bias)
@@ -202,6 +214,8 @@ def analyze(symbol, bdf, sdf, price, cfg):
         targets = sorted((v for v in list(sl.values()) + list(bsl.values()) if v < entry), reverse=True)
     tp = next((t for t in targets if abs(t - entry) / risk >= cfg.min_rr), None)
     if tp is None:
+        if diagnostics is not None:
+            diagnostics["reason"] = "no TP meeting min_rr %.1f" % cfg.min_rr
         return None
 
     pip, digits = pip_info(symbol)

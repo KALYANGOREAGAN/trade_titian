@@ -1,4 +1,7 @@
+venv/
 __pycache__/
 *.pyc
 .env
-alert_state.json
+.pytest_cache/
+data_cache/
+scan.log
