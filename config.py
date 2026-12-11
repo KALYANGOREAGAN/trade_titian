@@ -1,0 +1,25 @@
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Config:
+    # Twelve Data forex format: BASE/QUOTE
+    symbols: list = field(default_factory=lambda: ["EUR/USD", "USD/JPY", "GBP/JPY", "AUD/NZD", "USD/CAD"])
+    bars_bias: int = 300       # D1 candles fetched
+    bars_setup: int = 600      # H4 candles fetched
+    swing_bias: int = 3        # fractal strength on D1 (bars each side)
+    swing_setup: int = 3       # fractal strength on H4
+    ema_period: int = 50
+    trend_max_age: int = 40  # max bars since last structure event for HTF bias to count
+    atr_period: int = 14
+    sweep_lookback: int = 12   # H4 bars in which a sweep counts as "recent"
+    struct_lookback: int = 20  # H4 bars in which a BOS/MSS counts as "recent"
+    zone_max_age: int = 60     # H4 bars an OB/FVG stays relevant
+    fvg_min_atr: float = 0.25  # min FVG size as a fraction of ATR
+    prox_atr: float = 0.5      # alert when price is within this many ATR of a zone
+    pd_lookback: int = 50      # bars for premium/discount range
+    sl_buffer_atr: float = 0.25
+    min_rr: float = 2.0
+    min_score: int = 8
+    cooldown_hours: int = 48
+    state_file: str = "alert_state.json"
