@@ -21,8 +21,14 @@ class Config:
     fvg_min_atr: float = 0.25  # min FVG size as a fraction of ATR
     prox_atr: float = 0.5      # alert when price is within this many ATR of a zone
     pd_lookback: int = 50      # bars for premium/discount range
+    min_sl_atr: float = 1.0
     sl_buffer_atr: float = 0.25
+    min_sl_zone_mult: float = 1.5
+    max_zone_atr: float = 1.5
+    max_limit_atr: float = 1.5
+    min_impulse_atr: float = 1.5
     min_rr: float = 2.0
-    min_score: int = 8
+    min_score: int = 9
+    asia_sweep_score: int = -1
     cooldown_hours: int = 48
     state_file: str = "alert_state.json"

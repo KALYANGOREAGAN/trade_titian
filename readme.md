@@ -6,18 +6,20 @@ Forex swing-setup scanner. Fetches D1/H4 candles from Twelve Data, detects Smart
 
 1. **Data fetch** (`data.py`): pulls closed D1 and H4 candles from Twelve Data (8s throttle, 1 credit per request).
 2. **SMC detection** (`strategy.py`): pure pandas/numpy functions — fractal swings, market structure (BOS/MSS), HTF bias (structure + EMA), liquidity sweeps, unmitigated order blocks and fair value gaps.
-3. **Scoring** (`strategy.py:analyze`): each setup is scored 0–10. Alerts fire only when score >= `min_score` (default 8) and risk/reward >= `min_rr` (default 2.0).
+3. **Scoring** (`strategy.py:analyze`): each setup is scored 0–12. Alerts fire only when score >= `min_score` (default 9), structural requirements pass, and the final volatility-adjusted risk/reward >= `min_rr` (default 2.0).
 4. **Alerts** (`alerts.py`): formatted email sent via SMTP_SSL. Deduplicated via `alert_state.json` (48h cooldown per setup).
 5. **Scheduler** (`.github/workflows/scan.yml`): hourly (Mon–Fri) on GitHub Actions.
 
 ## Zone invalidation (first-touch rule)
 
-A zone (order block or FVG) is considered **mitigated** — and therefore no longer tradable — when a later candle **closes** at or through the zone:
+A zone (order block or FVG) is considered **mitigated** — and therefore no longer tradable — only when a later candle **closes through the far edge**:
 
-- **Bullish zone** [bottom, top]: dead if any later close <= top.
-- **Bearish zone** [bottom, top]: dead if any later close >= bottom.
+- **Bullish zone** [bottom, top]: dead if any later close <= bottom.
+- **Bearish zone** [bottom, top]: dead if any later close >= top.
 
-Wick penetration alone does **not** invalidate a zone; only closes count.
+A retest close inside the zone and wick penetration alone do **not** invalidate it.
+
+Stops are buffered beyond the zone/sweep and widened to at least `max(1.0 * ATR, 1.5 * zone width)`. A setup is rejected if no unswept target supports the required RR after widening. Alerts distinguish MARKET entries from LIMIT entries and report RR at both the limit level and current market price.
 
 ## Setup
 
@@ -70,11 +72,17 @@ pytest tests/
 | `struct_lookback` | 20 | H4 bars for recent BOS/MSS |
 | `zone_max_age` | 60 | H4 bars an OB/FVG stays relevant |
 | `fvg_min_atr` | 0.25 | Min FVG size as fraction of ATR |
-| `prox_atr` | 0.5 | Alert when price within this many ATR of a zone |
+| `prox_atr` | 0.5 | Maximum sweep distance from the selected zone in ATRs |
 | `pd_lookback` | 50 | Bars for premium/discount range |
-| `sl_buffer_atr` | 0.25 | SL buffer as fraction of ATR |
+| `min_sl_atr` | 1.0 | Minimum final stop distance in ATRs |
+| `sl_buffer_atr` | 0.25 | Base SL buffer as fraction of ATR |
+| `min_sl_zone_mult` | 1.5 | Minimum risk as a multiple of zone width |
+| `max_zone_atr` | 1.5 | Maximum zone width in ATRs |
+| `max_limit_atr` | 1.5 | Maximum distance to a limit-entry zone midpoint in ATRs |
+| `min_impulse_atr` | 1.5 | Minimum zone-origin impulse strength in ATRs |
 | `min_rr` | 2.0 | Minimum risk/reward ratio |
-| `min_score` | 8 | Minimum setup score to alert |
+| `min_score` | 9 | Minimum setup score to alert |
+| `asia_sweep_score` | -1 | Score adjustment for Asia-session sweeps |
 | `cooldown_hours` | 48 | Re-alert cooldown per setup |
 | `state_file` | alert_state.json | Dedupe state file |
 

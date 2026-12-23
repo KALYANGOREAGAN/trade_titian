@@ -25,12 +25,15 @@ def setup_key(s):
 def format_email(s):
     f = "%%.%df" % s["digits"]
     lines = [
-        "%s %s  |  Score %d/10  |  RR %.1f" % (s["symbol"], s["direction"], s["score"], s["rr"]),
+        "%s %s  |  Score %d/12" % (s["symbol"], s["direction"], s["score"]),
         "",
-        "Entry (zone mid): " + f % s["entry"],
+        "ENTRY TYPE: " + s["entry_type"],
+        "Entry:            " + f % s["entry"],
         "Stop loss:        " + f % s["sl"] + "  (%.1f pips)" % s["sl_pips"],
         "Take profit:      " + f % s["tp"] + "  (%.1f pips)" % s["tp_pips"],
         "Current price:    " + f % s["price"],
+        "RR at limit entry:          %.2f" % s["rr_limit"],
+        "RR at current market price: %.2f" % s["rr_current"],
         "Zone: %s  %s - %s" % (s["zone"]["kind"], f % s["zone"]["bottom"], f % s["zone"]["top"]),
         "",
         "Why:",

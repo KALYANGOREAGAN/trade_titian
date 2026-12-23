@@ -26,7 +26,8 @@ def scan(cfg, dry):
             # Per-pair D1 bias for logging (no side effects)
             bias = strategy.htf_bias(bdf, cfg.swing_bias, cfg.ema_period, cfg.trend_max_age)
             bias_tag = "BULL" if bias == 1 else ("BEAR" if bias == -1 else "NONE")
-            s = strategy.analyze(sym, bdf, sdf, live, cfg)
+            diagnostics = {}
+            s = strategy.analyze(sym, bdf, sdf, live, cfg, diagnostics=diagnostics)
         except data.DataError as e:
             logging.error("%s: %s", sym, e)
             continue
@@ -34,14 +35,25 @@ def scan(cfg, dry):
             logging.exception("%s: analysis failed", sym)
             continue
         if not s:
-            logging.info("%s: no setup (D1 bias=%s)", sym, bias_tag)
+            logging.info("%s: no setup (D1 bias=%s, reason=%s, details=%s)",
+                         sym, bias_tag, diagnostics.get("reason"),
+                         {k: v for k, v in diagnostics.items() if k != "reason"})
             continue
+        logging.info(
+            "%s %s entry_type=%s entry=%s current_price=%s final_sl=%s "
+            "risk_pips=%.1f tp=%s rr_limit=%.2f rr_current=%.2f score=%d reasons=%s",
+            sym, s["direction"], s["entry_type"], s["entry"], s["price"],
+            s["sl"], s["sl_pips"], s["tp"], s["rr_limit"], s["rr_current"],
+            s["score"], s["reasons"],
+        )
         key = alerts.setup_key(s)
         last = state.get(key)
         if last and (now - datetime.fromisoformat(last)).total_seconds() < ttl:
             logging.info("%s: setup already alerted (D1 bias=%s)", sym, bias_tag)
             continue
-        subject = "[SETUP] %s %s  score %d  RR %.1f" % (s["symbol"], s["direction"], s["score"], s["rr"])
+        subject = "[SETUP] %s %s  score %d  %s RR limit %.2f / current %.2f" % (
+            s["symbol"], s["direction"], s["score"], s["entry_type"],
+            s["rr_limit"], s["rr_current"])
         body = alerts.format_email(s)
         if dry:
             print("\n" + subject + "\n" + body + "\n")
